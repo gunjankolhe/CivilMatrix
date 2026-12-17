@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import logging
 from typing import List, Optional
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+
+logger = logging.getLogger("civilmatrix")
 
 from solvers.calculus import (
     compute_taylor_series,
@@ -183,66 +186,75 @@ def api_beam_opt(req: BeamOptRequest):
 
 # --- Module 4: Matrices & Linear Equations ---
 class MatrixRequest(BaseModel):
-    matrix: List[List[float]]
-    vector_b: Optional[List[float]] = None
+    matrix: List[List[float]] = Field(..., min_length=1, max_length=25)
+    vector_b: Optional[List[float]] = Field(default=None, max_length=25)
 
 
 @app.post("/api/matrices/analyze")
 def api_matrix(req: MatrixRequest):
     try:
         return analyze_matrix(req.matrix, req.vector_b)
-    except Exception as exc:
+    except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    except Exception:
+        logger.exception("Matrix analysis failed")
+        raise HTTPException(status_code=400, detail="Invalid matrix input.")
 
 
 # --- Module 5: Eigenvalues & Vibration ---
 class EigenRequest(BaseModel):
-    matrix: List[List[float]]
+    matrix: List[List[float]] = Field(..., min_length=1, max_length=25)
 
 
 @app.post("/api/eigen/analyze")
 def api_eigen(req: EigenRequest):
     try:
         return analyze_eigen(req.matrix)
-    except Exception as exc:
+    except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    except Exception:
+        logger.exception("Eigen analysis failed")
+        raise HTTPException(status_code=400, detail="Invalid matrix input.")
 
 
 class VibrationRequest(BaseModel):
-    masses_tons: List[float]
-    stiffness_kn_m: List[float]
+    masses_tons: List[float] = Field(..., min_length=1, max_length=25)
+    stiffness_kn_m: List[float] = Field(..., min_length=1, max_length=25)
 
 
 @app.post("/api/eigen/vibration")
 def api_vibration(req: VibrationRequest):
     try:
         return analyze_shear_building_vibration(req.masses_tons, req.stiffness_kn_m)
-    except Exception as exc:
+    except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    except Exception:
+        logger.exception("Vibration analysis failed")
+        raise HTTPException(status_code=400, detail="Invalid vibration input.")
 
 
 # --- Main Feature: 2D Truss Bridge Simulator ---
 class TrussNode(BaseModel):
-    id: str
+    id: str = Field(..., max_length=32)
     x: float
     y: float
-    support: str = "free"  # free | pin | roller_y | roller_x
+    support: str = Field(default="free", max_length=16)  # free | pin | roller_y | roller_x
     fx: float = 0.0
     fy: float = 0.0
 
 
 class TrussMember(BaseModel):
-    id: str
-    start: str
-    end: str
-    area_cm2: float = 25.0
+    id: str = Field(..., max_length=32)
+    start: str = Field(..., max_length=32)
+    end: str = Field(..., max_length=32)
+    area_cm2: float = Field(default=25.0, gt=0.0, le=1e6)
 
 
 class TrussSolveRequest(BaseModel):
-    nodes: List[TrussNode]
-    members: List[TrussMember]
-    e_gpa: float = 200.0
-    yield_mpa: float = 250.0
+    nodes: List[TrussNode] = Field(..., min_length=2, max_length=100)
+    members: List[TrussMember] = Field(..., min_length=1, max_length=250)
+    e_gpa: float = Field(default=200.0, gt=0.0, le=1e5)
+    yield_mpa: float = Field(default=250.0, gt=0.0, le=1e5)
 
 
 @app.post("/api/truss/solve")
@@ -254,6 +266,9 @@ def api_truss_solve(req: TrussSolveRequest):
             req.e_gpa,
             req.yield_mpa,
         )
-    except Exception as exc:
+    except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    except Exception:
+        logger.exception("Truss solve failed")
+        raise HTTPException(status_code=400, detail="Invalid truss model or singular stiffness matrix.")
 
