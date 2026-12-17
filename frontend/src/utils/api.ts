@@ -1,4 +1,6 @@
-const API_BASE = '/api';
+const API_BASE =
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.PROD ? 'https://backend-brown-seven-73.vercel.app/api' : '/api');
 
 export async function postApi<TReq, TRes>(path: string, body: TReq): Promise<TRes> {
   const res = await fetch(`${API_BASE}${path}`, {
